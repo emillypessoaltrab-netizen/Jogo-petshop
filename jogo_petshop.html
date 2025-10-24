@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Pet Shop - Banho & Decoração (Mobile)</title>
+<style>
+  :root{--bg:#f8f7fb;--card:#ffffff;--accent:#ff6b6b;--muted:#9aa4b2}
+  *{box-sizing:border-box;font-family:Inter, system-ui, -apple-system, sans-serif}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#f0f6ff 0%,var(--bg) 100%);}
+  .app{max-width:900px;margin:0 auto;padding:16px;min-height:100vh;display:flex;flex-direction:column;gap:12px}
+  header{display:flex;align-items:center;gap:12px}
+  h1{font-size:18px;margin:0}
+  .card{background:var(--card);border-radius:14px;box-shadow:0 6px 20px rgba(20,30,60,0.08);padding:12px}
+  .row{display:flex;gap:12px}
+  .flex{flex:1}
+  /* pet area */
+  #stage{height:420px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#dff1ff, #ffffff);overflow:hidden;position:relative}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:var(--accent);color:white;border:0;padding:10px 12px;border-radius:10px;font-weight:600}
+  button.secondary{background:#6b8cff}
+  .small{padding:8px 10px;font-size:14px}
+  .hidden{display:none}
+  .stepper{display:flex;gap:8px;align-items:center}
+  .step{padding:6px 10px;border-radius:8px;background:#eef3ff;color:#3b4aa6;font-weight:600}
+  /* breed selector */
+  .selector{display:flex;gap:10px;overflow:auto;padding:8px}
+  .breed{min-width:110px;padding:8px;border-radius:12px;background:#fff;border:1px solid #eee;text-align:center}
+  .breed button{background:#f1f5ff;color:#27448b;padding:8px;border-radius:8px;border:0;width:100%}
+  /* decorate area */
+  .tools{display:flex;gap:8px;overflow:auto;padding:6px}
+  .tool{min-width:70px;padding:8px;border-radius:10px;text-align:center;background:#fff;border:1px solid #eee}
+  .stash{position:absolute;right:10px;top:10px;background:rgba(255,255,255,0.9);border-radius:12px;padding:8px}
+  .badge{font-size:12px;color:var(--muted)}
+  footer{display:flex;gap:8px;justify-content:center;padding:12px}
+  /* mobile tweaks */
+  @media(min-width:600px){#stage{height:520px}}
+  /* simple accessibility */
+  [draggable]{touch-action:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div style="width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,#fff, #f7f9ff);display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--accent)">🐾</div>
+    <div>
+      <h1>Pet Shop - Banho & Decoração</h1>
+      <div class="badge">Toque para interagir — feito para celular</div>
+    </div>
+  </header>
+
+  <section class="card">
+    <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+      <div class="stepper">
+        <div class="step" id="stepLabel">Passo: Escolher</div>
+        <div class="badge">Etapas: Banho → Secar → Decorar</div>
+      </div>
+      <div>
+        <button id="resetBtn" class="small secondary">Reiniciar</button>
+      </div>
+    </div>
+
+    <div id="stage" style="margin-top:12px">
+      <svg id="scene" width="100%" height="100%" viewBox="0 0 600 420" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="stash" id="stashBox">
+        <div style="font-weight:700">Acessórios</div>
+        <div id="decorList" style="display:flex;gap:6px;margin-top:8px"></div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px">
+      <div style="font-weight:700;margin-bottom:6px">Escolha o tipo e raça</div>
+      <div style="display:flex;gap:8px;align-items:center;overflow:auto;margin-bottom:8px">
+        <button class="small" onclick="selectAnimal('dog')">Cachorro</button>
+        <button class="small" onclick="selectAnimal('cat')">Gato</button>
+        <button class="small" onclick="selectAnimal('bunny')">Coelho</button>
+      </div>
+      <div class="selector" id="breedSelector"></div>
+    </div>
+
+    <div style="margin-top:12px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+      <div class="controls">
+        <button id="waterBtn" onclick="doWater()" class="small">Passar Água</button>
+        <button id="soapBtn" onclick="doSoap()" class="small">Passar Sabão</button>
+        <button id="rinseBtn" onclick="doRinse()" class="small">Enxaguar</button>
+        <button id="dryBtn" onclick="doDry()" class="small">Secar</button>
+      </div>
+      <div>
+        <button id="decorateBtn" onclick="startDecorate()" class="small">Decorando</button>
+        <button id="saveBtn" onclick="saveImage()" class="small secondary">Salvar imagem</button>
+      </div>
+    </div>
+
+    <div id="decorateTools" class="card hidden" style="margin-top:12px">
+      <div style="font-weight:700;margin-bottom:6px">Ferramentas de decoração (arraste para o pet)</div>
+      <div class="tools" id="toolsRow"></div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="badge">Dica: toque e arraste acessórios para posicionar</div>
+  </footer>
+</div>
+
+<script>
+// --- Breed definitions: 5 raças por animal ---
+const BREEDS = {
+  dog: [
+    {name:'Labrador', color:'#f4c27d', ear:'floppy', spots:[]},
+    {name:'Poodle', color:'#fff7f7', ear:'curly', spots:[]},
+    {name:'Bulldog', color:'#caa79a', ear:'fold', spots:[]},
+    {name:'Beagle', color:'#dfb37a', ear:'long', spots:[{x:180,y:210,r:22}]},
+    {name:'Pastor', color:'#e5e5e5', ear:'point', spots:[]}
+  ],
+  cat: [
+    {name:'Siamês', color:'#f7e6d0', ear:'point', spots:[]},
+    {name:'Persa', color:'#ffeef2', ear:'round', spots:[]},
+    {name:'Maine Coon', color:'#dfe7e0', ear:'tuft', spots:[]},
+    {name:'Bengal', color:'#f6d7b7', ear:'point', spots:[{x:160,y:200,r:18}]},
+    {name:'Sphynx', color:'#fbe9e0', ear:'big', spots:[]}
+  ],
+  bunny: [
+    {name:'Holandês', color:'#fff', ear:'up', spots:[]},
+    {name:'Rex', color:'#e8d7fc', ear:'lop', spots:[]},
+    {name:'Angorá', color:'#fdf6f7', ear:'up', spots:[]},
+    {name:'Lionhead', color:'#ffe0b2', ear:'fluffy', spots:[]},
+    {name:'Mini Lop', color:'#efe7d8', ear:'lop', spots:[]}
+  ]
+};
+
+// --- Simple WebAudio effects (no external files) ---
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playTone(freq, duration=0.3, type='sine', gain=0.08){
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type=type; o.frequency.value=freq; g.gain.value=gain;
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime + duration);
+}
+function playWater(){ // bubbling
+  for(let i=0;i<3;i++) setTimeout(()=>playTone(300+Math.random()*400,0.12,'sine',0.02), i*70);
+}
+function playSoap(){ playTone(420,0.18,'triangle',0.04); }
+function playDryer(){ playTone(140,0.5,'sawtooth',0.03); setTimeout(()=>playTone(420,0.12,'sine',0.03),220); }
+function playClick(){ playTone(900,0.08,'square',0.06); }
+function playWin(){ playTone(880,0.2,'sine',0.08); setTimeout(()=>playTone(1320,0.15,'sine',0.06),180); }
+
+// --- App State ---
+let state = { animal:null, breedIdx:0, step:'choose', washed:false, soaped:false, rinsed:false, dried:false };
+const svg = document.getElementById('scene');
+const breedSelector = document.getElementById('breedSelector');
+const toolsRow = document.getElementById('toolsRow');
+const decorList = document.getElementById('decorList');
+const stashBox = document.getElementById('stashBox');
+
+function init(){
+  renderEmptyScene();
+  populateBreeds('dog');
+  attachUI();
+}
+
+function attachUI(){
+  document.getElementById('resetBtn').addEventListener('click',resetAll);
+  document.getElementById('waterBtn').addEventListener('touchstart',()=>audioCtx.resume());
+  // make initial audio resume on first touch for mobile
+  document.body.addEventListener('touchstart', ()=>audioCtx.resume(), {once:true});
+}
+
+function selectAnimal(type){
+  state.animal=type; state.breedIdx=0; state.step='choose'; state.washed=false; state.soaped=false; state.rinsed=false; state.dried=false;
+  document.getElementById('stepLabel').textContent = 'Passo: Escolher ' + capitalize(type);
+  populateBreeds(type);
+  renderPet();
+}
+
+function populateBreeds(type){
+  breedSelector.innerHTML='';
+  BREEDS[type].forEach((b,i)=>{
+    const div = document.createElement('div'); div.className='breed card';
+    const title = document.createElement('div'); title.style.fontWeight='700'; title.innerText=b.name;
+    const btn = document.createElement('button'); btn.innerText='Selecionar'; btn.onclick=()=>{ state.breedIdx=i; renderPet(); playClick(); };
+    div.appendChild(title); div.appendChild(btn);
+    breedSelector.appendChild(div);
+  });
+}
+
+function renderEmptyScene(){
+  svg.innerHTML = `
+    <defs>
+      <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="8"/></filter>
+    </defs>
+    <rect x="0" y="0" width="600" height="420" fill="transparent" />
+    <g id="ground"><rect x="0" y="320" width="600" height="200" fill="#f6f9ff"/></g>
+  `;
+}
+
+function renderPet(){
+  renderEmptyScene();
+  if(!state.animal) return;
+  const breed = BREEDS[state.animal][state.breedIdx];
+  // basic body params
+  const bodyColor = breed.color;
+  const circle = `
+    <g id="pet" transform="translate(180,120)">
+      <ellipse cx="200" cy="200" rx="120" ry="90" fill="${bodyColor}" stroke="#d0c6c6"/>
+      <ellipse cx="200" cy="160" rx="80" ry="70" fill="${bodyColor}" stroke="#d0c6c6"/>
+  `;
+  svg.querySelector('g#ground').insertAdjacentHTML('afterend', circle);
+  // ears and face by animal/ear type
+  const earSVG = makeEars(state.animal, breed.ear, bodyColor);
+  svg.querySelector('#pet').insertAdjacentHTML('beforeend', earSVG);
+  // eyes
+  svg.querySelector('#pet').insertAdjacentHTML('beforeend', `
+    <circle cx="170" cy="150" r="8" fill="#111"/>
+    <circle cx="230" cy="150" r="8" fill="#111"/>
+    <circle cx="170" cy="148" r="3" fill="#fff"/>
+    <circle cx="230" cy="148" r="3" fill="#fff"/>
+    <ellipse cx="200" cy="185" rx="12" ry="8" fill="#f3b6b6" />
+  `);
+  // tail
+  svg.querySelector('#pet').insertAdjacentHTML('beforeend', `
+    <path d="M60 220 q-40 -20 -60 0" fill="${bodyColor}" stroke="#cdbdbd"/>
+  `);
+  // show spots if any
+  if(breed.spots && breed.spots.length){
+    breed.spots.forEach(s=>{
+      svg.querySelector('#pet').insertAdjacentHTML('beforeend', `<circle cx="${s.x}" cy="${s.y}" r="${s.r}" fill="#b57b55" opacity="0.9"/>`);
+    });
+  }
+  // set default accessories container
+  showDecorOptions();
+}
+
+function makeEars(animal, earType, color){
+  if(animal==='dog'){
+    if(earType==='floppy') return `<path d="M140 120 q-40 40 -20 90 q20 -40 40 -50" fill="${color}" stroke="#cdbdbd"/>`;
+    if(earType==='curly') return `<path d="M120 110 q-30 30 -10 70 q40 -20 50 -60" fill="${color}" stroke="#cdbdbd"/>`;
+    if(earType==='fold') return `<path d="M150 110 q-20 20 -10 60" fill="${color}" stroke="#cdbdbd"/>`;
+    if(earType==='long') return `<path d="M130 100 q-40 60 -10 90" fill="${color}" stroke="#cdbdbd"/>`;
+    return `<path d="M140 110 q-10 20 -10 50" fill="${color}" stroke="#cdbdbd"/>`;
+  }
+  if(animal==='cat'){
+    if(earType==='point') return `<polygon points="150,110 170,70 190,110" fill="${color}" stroke="#cdbdbd"/>`;
+    if(earType==='round') return `<ellipse cx="150" cy="110" rx="18" ry="22" fill="${color}" stroke="#cdbdbd"/>`;
+    if(earType==='tuft') return `<path d="M150 110 q20 -40 40 0" fill="${color}" stroke="#cdbdbd"/>`;
+    if(earType==='big') return `<polygon points="140,110 170,60 200,110" fill="${color}" stroke="#cdbdbd"/>`;
+    return '';
+  }
+  if(animal==='bunny'){
+    if(earType==='up') return `<rect x="140" y="40" width="20" height="80" rx="12" fill="${color}" stroke="#cdbdbd"/> <rect x="200" y="40" width="20" height="80" rx="12" fill="${color}" stroke="#cdbdbd"/>`;
+    if(earType==='lop' || earType==='fluffy') return `<path d="M120 110 q30 30 40 0" fill="${color}" stroke="#cdbdbd"/>`;
+    return '';
+  }
+  return '';
+}
+
+// --- Bath actions ---
+function ensureBreedSelected(){ if(!state.animal){ alert('Escolha um animal e raça antes!'); return false;} return true; }
+function doWater(){ if(!ensureBreedSelected()) return; playWater(); state.washed=true; updateStep('water'); animateWater(); }
+function doSoap(){ if(!ensureBreedSelected()) return; if(!state.washed){ alert('Passe água primeiro!'); return;} playSoap(); state.soaped=true; updateStep('soap'); animateSoap(); }
+function doRinse(){ if(!ensureBreedSelected()) return; if(!state.soaped){ alert('Passe sabão antes de enxaguar!'); return;} playWater(); state.rinsed=true; updateStep('rinse'); animateRinse(); }
+function doDry(){ if(!ensureBreedSelected()) return; if(!state.rinsed){ alert('Enxágue antes de secar!'); return;} playDryer(); state.dried=true; updateStep('dry'); animateDry(); setTimeout(()=>{ playWin(); showDecorTools(); },600);
+}
+
+function updateStep(s){ let label = 'Passo: ' + ({'water':'Água','soap':'Sabão','rinse':'Enxaguar','dry':'Secar','choose':'Escolher'}[s]||s); document.getElementById('stepLabel').textContent = label; }
+
+// --- Simple animations using SVG modifications ---
+function animateWater(){ const pet = document.querySelector('#pet'); if(!pet) return; // splash circles
+  for(let i=0;i<6;i++){ const c = document.createElementNS('http://www.w3.org/2000/svg','circle'); c.setAttribute('cx',120+Math.random()*260); c.setAttribute('cy',240+Math.random()*40); c.setAttribute('r',4); c.setAttribute('fill','#bfe9ff'); c.setAttribute('opacity','0.9'); svg.appendChild(c);
+    setTimeout(()=>{ c.animate([{r:4,opacity:0.9},{r:16,opacity:0}],{duration:700}).onfinish = ()=>c.remove(); }, i*80);
+  }
+}
+function animateSoap(){ const pet = document.querySelector('#pet'); if(!pet) return; const s = document.createElementNS('http://www.w3.org/2000/svg','g'); s.setAttribute('id','bubbles'); for(let i=0;i<12;i++){ const b = document.createElementNS('http://www.w3.org/2000/svg','circle'); b.setAttribute('cx',120+Math.random()*260); b.setAttribute('cy',160+Math.random()*80); b.setAttribute('r',6+Math.random()*6); b.setAttribute('fill','#ffffff'); b.setAttribute('opacity','0.85'); s.appendChild(b);} svg.appendChild(s); setTimeout(()=>s.remove(),900);
+}
+function animateRinse(){ animateWater(); }
+function animateDry(){ const pet = document.querySelector('#pet'); if(!pet) return; // small shake
+  pet.animate([{transform:'translate(0,0)'},{transform:'translate(4px,0)'},{transform:'translate(0,0)'}],{duration:420,iterations:4});
+}
+
+// --- Decoration tools ---
+const DECORS = [
+  {id:'bow', label:'Laço', svg:`<g class='dec' data-id='bow'><ellipse cx='0' cy='0' rx='26' ry='16' fill='#ffdde1'/><ellipse cx='-20' cy='0' rx='12' ry='16' fill='#ffb3c1'/><ellipse cx='20' cy='0' rx='12' ry='16' fill='#ffb3c1'/></g>`},
+  {id:'glasses', label:'Óculos', svg:`<g class='dec' data-id='glasses'><rect x='-36' y='-14' width='28' height='20' rx='6' fill='#e6f0ff' stroke='#3b4aa6'/><rect x='10' y='-14' width='28' height='20' rx='6' fill='#e6f0ff' stroke='#3b4aa6'/><path d='M-8 -4 h16' stroke='#3b4aa6' stroke-width='3' fill='none'/></g>`},
+  {id:'hat', label:'Chapéu', svg:`<g class='dec' data-id='hat'><ellipse cx='0' cy='0' rx='46' ry='14' fill='#fde8b8'/><rect x='-26' y='-34' width='52' height='28' rx='8' fill='#ffd07d'/></g>`},
+  {id:'flower', label:'Flor', svg:`<g class='dec' data-id='flower'><circle r='10' fill='#ff8ab8'/><circle cx='12' cy='0' r='10' fill='#ffd08a'/><circle cx='-12' cy='0' r='10' fill='#ffd08a'/><circle cx='0' cy='0' r='5' fill='#fffbf0'/></g>`},
+  {id:'star', label:'Estrela', svg:`<g class='dec' data-id='star'><path d='M0 -12 L3 -3 L12 -3 L5 2 L8 12 L0 6 L-8 12 L-5 2 L-12 -3 L-3 -3 Z' fill='#fff1a8'/></g>`}
+];
+
+function showDecorOptions(){ // populate stash and tools
+  decorList.innerHTML=''; toolsRow.innerHTML='';
+  DECORS.forEach(d=>{
+    const btn = document.createElement('div'); btn.className='tool'; btn.innerHTML=`<div style='font-weight:700'>${d.label}</div>`;
+    btn.draggable=true; btn.dataset.id=d.id; btn.addEventListener('dragstart',onDragStart);
+    btn.addEventListener('touchstart',(e)=>touchStartDecor(e,d.id));
+    toolsRow.appendChild(btn);
+    // stash small icon
+    const small = document.createElement('div'); small.style.width='38px'; small.style.height='38px'; small.style.borderRadius='8px'; small.style.display='flex'; small.style.alignItems='center'; small.style.justifyContent='center'; small.style.background='#fff'; small.style.border='1px solid #eee'; small.style.marginRight='6px'; small.innerHTML = d.svg; small.dataset.id=d.id;
+    decorList.appendChild(small);
+  });
+}
+
+function startDecorate(){ if(!ensureBreedSelected()) return; if(!state.dried){ alert('Seque o pet antes de decorar!'); return;} document.getElementById('decorateTools').classList.remove('hidden'); document.getElementById('stepLabel').textContent='Passo: Decorar'; }
+
+// drag & drop handlers
+function onDragStart(ev){ ev.dataTransfer.setData('text/plain', ev.target.dataset.id); }
+svg.addEventListener('dragover', ev => ev.preventDefault());
+svg.addEventListener('drop', ev =>{
+  ev.preventDefault(); const id = ev.dataTransfer.getData('text/plain'); placeDecorAt(id, ev.offsetX, ev.offsetY);
+});
+
+// touch support to add decor
+function touchStartDecor(e,id){ e.preventDefault(); const t = e.touches[0]; // place in center
+  const rect = svg.getBoundingClientRect(); const x = (t.clientX - rect.left) * (600/rect.width); const y = (t.clientY - rect.top) * (420/rect.height);
+  placeDecorAt(id, x, y);
+}
+
+function placeDecorAt(id,x,y){ playClick(); const dec = DECORS.find(d=>d.id===id); if(!dec) return; const g = document.createElementNS('http://www.w3.org/2000/svg','g'); g.setAttribute('transform',`translate(${x},${y}) scale(1.1)`); g.setAttribute('data-decor',id); g.innerHTML = dec.svg; g.style.touchAction='none'; // allow dragging
+  // make it draggable by touch
+  makeSVGDraggable(g);
+  svg.appendChild(g);
+}
+
+function makeSVGDraggable(el){ let ox=0, oy=0, sx=0, sy=0;
+  el.addEventListener('pointerdown', function(e){ el.setPointerCapture(e.pointerId); const m = getTranslate(el); ox = e.clientX; oy = e.clientY; sx=m.x; sy=m.y; });
+  el.addEventListener('pointermove', function(e){ if(!el.hasPointerCapture) return; const dx = e.clientX-ox; const dy = e.clientY-oy; el.setAttribute('transform', `translate(${sx+dx},${sy+dy}) scale(1.1)`); });
+  el.addEventListener('pointerup', function(e){ el.releasePointerCapture(e.pointerId); playClick(); });
+}
+function getTranslate(el){ const t = el.getAttribute('transform') || 'translate(0,0)'; const m = /translate\(([-0-9\.]+),?\s*([-0-9\.]+)\)/.exec(t); return {x: m?parseFloat(m[1]):0, y: m?parseFloat(m[2]):0}; }
+
+// --- Save image ---
+function saveImage(){ // rasterize SVG to PNG
+  const serializer = new XMLSerializer(); const source = serializer.serializeToString(svg);
+  const svgBlob = new Blob([source], {type:'image/svg+xml;charset=utf-8'});
+  const url = URL.createObjectURL(svgBlob);
+  const img = new Image(); const rect = svg.getBoundingClientRect(); img.onload = ()=>{
+    const canvas = document.createElement('canvas'); canvas.width = 1200; canvas.height = 840; const ctx = canvas.getContext('2d'); ctx.fillStyle='#f8f7fb'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    const data = canvas.toDataURL('image/png'); // trigger download
+    const a = document.createElement('a'); a.href=data; a.download = 'meu_pet.png'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); playWin();
+  };
+  img.src = url;
+}
+
+function resetAll(){ state = { animal:null, breedIdx:0, step:'choose', washed:false, soaped:false, rinsed:false, dried:false }; breedSelector.innerHTML=''; svg.innerHTML=''; renderEmptyScene(); populateBreeds('dog'); document.getElementById('decorateTools').classList.add('hidden'); document.getElementById('stepLabel').textContent='Passo: Escolher'; }
+
+// small helper
+function capitalize(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+
+init();
+</script>
+</body>
+</html>
